@@ -31,6 +31,7 @@ test('admin explicitly enrolls, verifies and cannot replay challenge',async()=>{
   await assert.rejects(login(verify,first.nonce))
   const second=await login({step:'enroll'},first.nonce)
   assert.equal(second.next,'verify')
+  assert.ok(second.expiresIn>0 && second.expiresIn<=300000)
   assert.equal(second.secret,'test-setup-value')
   await assert.rejects(login(verify,first.nonce))
   await assert.rejects(login({...verify,mfa:'000000'},second.nonce))

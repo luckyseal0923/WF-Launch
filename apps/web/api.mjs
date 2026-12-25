@@ -45,7 +45,7 @@ export function portal(db,c,git=github(c)) {
         const result=await verifyAdmin(b,nonce)
         if(result.next) {
           res.setHeader('Set-Cookie','__Host-wf-mfa='+result.nonce+'; HttpOnly; SameSite=Strict; Path=/; Secure; Max-Age=300')
-          return {next:result.next,secret:result.secret}
+          return {next:result.next,secret:result.secret,expiresIn:result.expiresIn}
         }
         profile=result.profile
       } else {

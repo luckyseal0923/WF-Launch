@@ -25,10 +25,13 @@ async function scenario() {
     await new Promise(r=>setTimeout(r,20))
   }
   const starter={id:'starter',name:'範例清單',api_name:'wf_data_items',columns:[{name:'title',type:'text'}]}
-  let tables=[starter],rows=[]
+  let tables=[starter],rows=[],enrolled=false
+  const secret='JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
   window.confirm=()=>true
   window.fetch=async(path,opt={})=>{
     const payload=JSON.parse(opt.body||'{}')
+    if(path==='/api/login' && payload.step==='password') return Response.json({next:enrolled?'verify':'enroll'})
+    if(path==='/api/login' && payload.step==='enroll') return Response.json({next:'verify',secret,expiresIn:300000})
     if(path==='/api/info') return Response.json({portalOnly:true,hasData:true})
     if(path==='/api/data/login'||path==='/api/data/logout') return Response.json({ok:true})
     if(path==='/api/data/me') return Response.json({tables,email:'demo@example.invalid',url:'https://example.invalid',key:'dummy'})
@@ -78,6 +81,30 @@ async function scenario() {
     must(one('pre')?.textContent.includes('wf_rows_test'),'code sample')
     await step('data-logout')
     must(one('[data-task="data-login"]'),'sign out')
+    await import('/totp-qr.js')
+    await step('nav')
+    async function signIn() {
+      set('email','admin@example.invalid')
+      set('password','fake-admin-password')
+      await submit()
+    }
+    await signIn()
+    must(!one('canvas') && one('[name=step]').value==='enroll','explicit consent')
+    await submit()
+    const canvas=one('#totp-setup canvas')
+    must(canvas && !canvas.hidden && !one('#totp-setup details').open,'QR displayed, secret collapsed')
+    const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+    const scan=window.jsQR(image.data,image.width,image.height)
+    must(scan,'decode rendered QR')
+    const uri=new URL(scan.data)
+    must(uri.protocol==='otpauth:' && uri.host==='totp' && uri.searchParams.get('secret')===secret,'TOTP key')
+    must(uri.searchParams.get('issuer')==='WF Launch' && uri.searchParams.get('digits')==='6' && uri.searchParams.get('period')==='30','issuer and time step')
+    must(one('#totp-setup code').textContent===secret,'manual key')
+    await step('back-login')
+    must(!one('canvas')&&!document.body.textContent.includes(secret),'clear enrollment')
+    enrolled=true
+    await signIn()
+    must(one('[name=mfa]') && !one('canvas') && !one('#totp-setup'),'no QR on routine sign-in')
     document.body.dataset.test='passed'
   } catch(error) {
     document.body.dataset.test='failed'
@@ -86,9 +113,13 @@ async function scenario() {
 }
 const root=new URL('../apps/web/public/',import.meta.url)
 const html=(await readFile(new URL('index.html',root),'utf8')).replace('<script type="module" src="/ui.js"></script>','')
-  .replace('</body>','<script>('+scenario.toString()+')()</script></body>')
+  .replace('</body>','<script src="/test-decoder.js"></script><script>('+scenario.toString()+')()</script></body>')
 const server=http.createServer(async(req,res)=>{
   if(req.url==='/') {res.setHeader('Content-Type','text/html');return res.end(html)}
+  if(req.url==='/totp-qr.js'||req.url==='/test-decoder.js') {
+    res.setHeader('Content-Type','text/javascript')
+    return res.end(await readFile(new URL(import.meta.resolve(req.url==='/totp-qr.js'?'qrcode-generator':'jsqr'))))
+  }
   if(!['/ui.js','/style.css','/data.js'].includes(req.url)) {res.writeHead(404);return res.end()}
   res.setHeader('Content-Type',req.url.endsWith('.js')?'text/javascript':'text/css')
   res.end(await readFile(new URL(req.url.slice(1),root)))
@@ -101,5 +132,5 @@ try {
     '--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'
   ],{timeout:30000})
   assert.ok(stdout.includes('<body data-test="passed">'),stdout.split('<body').at(-1).slice(0,400))
-  console.log('WF Data browser workflow passed')
+  console.log('WF Data and authenticator QR scan tests passed')
 } finally {server.close()}

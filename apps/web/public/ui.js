@@ -17,7 +17,7 @@ const sky=`<svg class="sky" viewBox="0 0 600 540" fill="none" aria-hidden="true"
   <path d="m479 120 32-46 11 55-19-18z" fill="white"/>
   <circle cx="197" cy="372" r="2.5" fill="#afe1ff"/><circle cx="363" cy="188" r="2" fill="white"/>
 </svg>`
-let me, info, projects=[], active, timer, toastTimer, generation=0
+let setupTimer, me, info, projects=[], active, timer, toastTimer, generation=0
 async function api(path,method='GET',body={}) {
   const opts=method==='GET'?{}:{method,headers:{'Content-Type':'application/json','X-WF-Request':'1','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(body)}
   const r=await fetch('/api/'+path,opts)
@@ -52,6 +52,7 @@ function dialog(title,html,task,label='儲存') {
 modal.addEventListener('close',()=>modal.replaceChildren())
 const dataUI=workspace({$,root,modal,esc,input,select,button,submit,api,dialog,frame,go,notify,brand,refresh})
 function login(developer=false) {
+  clearTimeout(setupTimer)
   const dataMode=info.hasData && developer
   clearTimeout(timer)
   const roles=[['developer','開發者','建立與管理測試專案'],['admin','管理員','審核申請、配額與稽核'],['pending','申請者','查看審核進度'],['other','第二位開發者','測試帳號之間的專案隔離']]
@@ -245,18 +246,68 @@ async function branches() {
   f.auto.checked=!!repo.installation
   if(!repo.installation) $('#availability').textContent='公開網址模式僅支援手動部署'
 }
+// Keep enrollment material in the current page only. No online QR service.
+async function setupAuthenticator(panel,raw,remaining) {
+  const canvas=panel.querySelector('canvas')
+  const manual=panel.querySelector('details')
+  const hint=panel.querySelector('p')
+  const secret=raw.replace(/\s/g,'').replace(/=+$/,'').toUpperCase()
+  manual.querySelector('code').textContent=raw
+  const expire=()=>{
+    if(!panel.isConnected) return
+    login()
+    notify('驗證器設定已逾時，請重新登入。')
+  }
+  clearTimeout(setupTimer)
+  setupTimer=setTimeout(expire,Math.max(0,Math.min(300000,remaining)))
+  try {
+    if(!/^[A-Z2-7]{16,256}$/.test(secret)) throw Error()
+    const {default:qrcode}=await import('/totp-qr.js')
+    if(!panel.isConnected) return
+    const qr=qrcode(0,'M')
+    qr.addData('otpauth://totp/WF%20Launch:Admin?secret='+secret+'&issuer=WF%20Launch&algorithm=SHA1&digits=6&period=30','Byte')
+    qr.make()
+    const n=qr.getModuleCount(), scale=6, margin=4
+    canvas.width=canvas.height=(n+margin*2)*scale
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#fff'
+    ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.fillStyle='#000'
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+      if(qr.isDark(y,x)) ctx.fillRect((x+margin)*scale,(y+margin)*scale,scale,scale)
+    }
+    canvas.hidden=false
+  } catch {
+    hint.textContent='無法顯示 QR Code，請使用下方金鑰手動設定。'
+    manual.open=true
+  }
+}
+window.addEventListener('pagehide',()=>{
+  if($('#totp-setup')) login()
+})
 async function signin(data) {
+  const started=Date.now()
   const r=await api('login','POST',data)
   if(r.next) {
     const box=$('.box')
-    box.innerHTML=`<div class="eyebrow">WF Launch</div><h1>${r.next==='enroll'?'設定雙重驗證':'驗證身分'}</h1>
+    if(!box) return
+    const setup=!!r.secret
+    box.innerHTML=`<div class="eyebrow">WF Launch</div><h1>${r.next==='enroll'?'設定雙重驗證':setup?'掃描 QR Code':'驗證身分'}</h1>
     <form class="form" data-task="login"><input type="hidden" name="step" value="${esc(r.next)}">
     ${r.next==='enroll'?`<p>首次登入需要在這個 Supabase 帳號新增驗證器，也會影響使用相同帳號的其他服務。請先準備好手機上的驗證器 App。</p>
-    ${submit('同意並建立驗證器')}`:`${r.secret?`<p>在手機驗證器新增帳號，選擇「輸入設定金鑰」，類型選「以時間為準」。請勿分享下方金鑰。</p>
-    <code class="mono">${esc(r.secret)}</code>`:''}
+    ${submit('同意並建立驗證器')}`:` ${setup?`<div id="totp-setup">
+      <p>開啟手機驗證器 App，點「＋」選擇「掃描 QR Code」，再輸入 WF Launch 的六位數代碼。</p>
+      <canvas hidden role="img" aria-label="WF Launch 驗證器設定 QR Code"></canvas>
+      <details><summary>無法掃描？手動輸入金鑰</summary>
+        <small>帳號填 WF Launch，類型選「以時間為準」。</small>
+        <code class="mono" dir="ltr"></code>
+      </details>
+      <small>QR Code 和金鑰僅供本人設定，請勿分享或截圖傳送。</small>
+    </div>`:''}
     ${input('mfa','驗證器的六位數代碼','','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"')}
     ${submit('驗證並登入')}`}
     ${button('back-login','返回登入','ghost')}</form><small>請於五分鐘內完成。</small>`
+    if(setup) await setupAuthenticator($('#totp-setup'),r.secret,(r.expiresIn??300000)-(Date.now()-started))
     return
   }
   if(r.sent) {
@@ -266,6 +317,8 @@ async function signin(data) {
     $('button[type=submit]').textContent='驗證並登入'
     return notify('請查看信箱取得驗證碼')
   }
+  clearTimeout(setupTimer)
+  $('#totp-setup')?.remove()
   sessionStorage.setItem('wf','1')
   return go('projects')
 }

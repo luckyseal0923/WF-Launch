@@ -152,3 +152,12 @@ dialog .end{justify-content:flex-end;margin-top:8px}
 .wfd-tool{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .wfd-grid .panel{min-width:0}
 @media(max-width:780px){.wfd-grid{grid-template-columns:minmax(0,1fr)}.wfd-grid aside.panel{display:flex;flex-wrap:wrap;align-items:center}.wfd-field{grid-template-columns:minmax(0,1fr) 90px}.wfd-field button{grid-column:2}}
+
+#totp-setup{display:grid;gap:12px;min-width:0}
+#totp-setup canvas{justify-self:center;width:min(100%,244px);height:auto;image-rendering:pixelated;border-radius:8px;outline:1px solid var(--line)}
+#totp-setup summary{cursor:pointer;color:var(--blue);font-weight:600}
+#totp-setup details{min-width:0}
+#totp-setup details small,#totp-setup code{display:block;margin-top:8px}
+#totp-setup code{padding:10px 12px;background:#f3f6fd;border-radius:8px;user-select:all;overflow-wrap:anywhere}
+.login .box:has(#totp-setup),.login .box:has(#totp-setup) form{gap:14px}
+@media(max-width:780px){.login:has(#totp-setup) .hero{display:none}.login:has(#totp-setup)>section{padding-top:20px}}

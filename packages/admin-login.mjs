@@ -52,7 +52,9 @@ export function adminLogin(c, request=fetch) {
       check(!fresh.factors?.some(f=>f.status==='verified'),'驗證器已變更，請重新登入',403)
       const r=await call('factors',{factor_type:'totp',friendly_name:'WF Launch '+token().slice(0,6),issuer:'WF Launch'},s.jwt)
       check(r.id && r.totp?.secret,'無法建立驗證器，請重新登入',403)
-      return {next:'verify',secret:r.totp.secret,nonce:remember({...s,factor:r.id,next:'verify'})}
+      const expiresIn=s.expires-Date.now()
+      check(expiresIn>0,'驗證步驟已失效，請重新登入',403)
+      return {next:'verify',secret:r.totp.secret,expiresIn,nonce:remember({...s,factor:r.id,next:'verify'})}
     }
     try {
       check(typeof data.mfa==='string' && /^\d{6}$/.test(data.mfa),'請輸入六位數驗證碼')

@@ -24,6 +24,10 @@ export function server(db,c) {
   }
   const assets=new Map([['/','index.html','text/html'],['/data.js','data.js','text/javascript'],['/ui.js','ui.js','text/javascript'],['/style.css','style.css','text/css']]
     .map(([path,file,type])=>[path,{type,data:readFileSync(new URL('./public/'+file,import.meta.url))}]))
+  // The offline demo has no MFA and does not require npm dependencies.
+  if(c.portalOnly && !c.closed) assets.set('/totp-qr.js',{
+    type:'text/javascript',data:readFileSync(new URL(import.meta.resolve('qrcode-generator')))
+  })
   return http.createServer({requestTimeout:20000},async(req,res)=>{
     const rid=randomUUID()
     res.setHeader('X-Request-Id',rid)
