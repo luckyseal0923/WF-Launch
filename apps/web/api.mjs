@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { check,fields,hash,token,label,repository,project,slug } from '../../packages/policy.mjs'
 import { github, auth, signed } from '../../packages/providers.mjs'
+import { adminLogin } from '../../packages/admin-login.mjs'
 import { busy, queue, reserve, available, setVariable, webhook, paused } from '../../packages/jobs.mjs'
 
 const publicProject=({app,installation,creating,...rest})=>({...rest,linked:!!installation})
@@ -11,6 +12,7 @@ function parse(raw) {
 }
 export function portal(db,c,git=github(c)) {
   const cookie=c.demo?'wf_demo':'__Host-wf'
+  const verifyAdmin=adminLogin(c)
   return async function handle(req,raw,res,rid) {
     const url=new URL(req.url,c.origin), path=url.pathname, verb=req.method, h=req.headers
     const get=verb==='GET', post=verb==='POST', put=verb==='PUT', patch=verb==='PATCH', del=verb==='DELETE'
@@ -35,6 +37,14 @@ export function portal(db,c,git=github(c)) {
         fields(b,'account')
         check(['developer','admin','pending','other'].includes(b.account))
         profile={id:b.account,email:b.account+'@example.test',role:b.account==='admin'?'admin':'developer'}
+      } else if(c.portalOnly) {
+        const nonce=h.cookie?.split(/;\s*/).find(v=>v.startsWith('__Host-wf-mfa='))?.split('=')[1]
+        const result=await verifyAdmin(b,nonce)
+        if(result.next) {
+          res.setHeader('Set-Cookie','__Host-wf-mfa='+result.nonce+'; HttpOnly; SameSite=Strict; Path=/; Secure; Max-Age=300')
+          return {next:result.next,secret:result.secret}
+        }
+        profile=result.profile
       } else {
         fields(b,'email code mfa')
         profile=await auth(c).login(b)

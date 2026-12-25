@@ -55,6 +55,11 @@ function login() {
     <h1>${info.closed?'萬芳啟航':info.demo?'選擇試用身分':'登入萬芳啟航'}</h1>
     ${info.demo?`<p class="muted">這是本機模擬環境。關閉伺服器後會清除所有資料。</p><div class="form">${roles.map(([id,t,d],i)=>button('login',`<span>${t}<small>${d}</small></span><b>→</b>`,'choice '+(i?'':'primary'),id)).join('')}</div>`:
     info.closed?`<p class="muted">開發者管理平台準備中，暫未開放登入。</p><div id="readiness">正在檢查平台連線…</div>`:
+    info.portalOnly?`<p class="muted">限已核准的管理員。請使用既有的 Supabase 測試環境帳號登入。</p>
+    <form class="form" data-task="login"><input type="hidden" name="step" value="password">
+    ${input('email','電子信箱','','type="email" required autocomplete="username"')}
+    ${input('password','密碼','','type="password" required autocomplete="current-password" maxlength="512"')}
+    ${submit('繼續 →')}</form>`:
     `<form class="form" data-task="login">${input('email','電子信箱','','type="email" required autocomplete="email"')}
     <div class="form" id="codes" hidden></div>${submit('寄送一次性驗證碼')}</form><p class="muted">首次驗證後將送出開發者資格申請。</p>`}
     <small>僅供低風險測試，請勿使用真實病人資料。</small></div></section></div>`
@@ -66,7 +71,7 @@ function frame(body,page='projects') {
   root.innerHTML=`<header><nav>${brand}<div class="tabs">${me.status==='active'?pages.map(([id,t])=>button('nav',t,page===id?'active':'',id)).join(''):''}</div>
     <div class="identity"><div class="avatar">${esc(me.email[0].toUpperCase())}</div><span>${esc(me.email)}</span>${button('logout','登出','ghost')}</div></nav></header>
     <div class="shell stack">${me.demo?'<div class="banner"><b>本機模擬</b>　使用範例 GitHub 儲存庫，部署與網址均為模擬。請勿填入真實密鑰。</div>':''}
-    ${me.paused?'<div class="banner">管理員已暫停新部署，仍可停止或移除服務。</div>':''}${body}</div>`
+    ${info.portalOnly?'<div class="banner">管理入口已啟用。開發者部署功能尚未開放。</div>':me.paused?'<div class="banner">管理員已暫停新部署，仍可停止或移除服務。</div>':''}${body}</div>`
 }
 function list() {
   const search=$('#search').value.toLowerCase(), state=$('[name=state]').value
@@ -76,16 +81,17 @@ function list() {
     <small>${esc(p.slug+'.'+me.domain)}</small></span></div>
     <span class="mono">${esc(p.repo)}<small>${esc(p.branch)} · ${esc(p.sha.slice(0,7))}</small></span>
     <time>${date(p.updated)}</time>${status(p.state)} ›</button>`).join('')||
+    (info.portalOnly?`<div class="empty">${mark}<h2>${projects.length?'沒有符合的專案':'目前沒有部署專案'}</h2><p class="muted">可在上方查看開發者與稽核紀錄。</p></div>`:
     `<div class="empty">${mark}<h2>${projects.length?'沒有符合的專案':'建立第一個專案'}</h2>
       <p class="muted">${projects.length?'試試看其他名稱或狀態。':'選擇儲存庫、建置模板和專屬網址，即可開始部署。'}</p>
-      ${projects.length?'':button('new','＋ 建立專案','primary')}</div>`
+      ${projects.length?'':button('new','＋ 建立專案','primary')}</div>`)
 }
 function dashboard() {
   const admin=me.role==='admin', used=projects.filter(p=>p.owner===me.id).length
   frame(`<div class="between wrap"><div class="title"><h1>${admin?'所有專案':'我的專案'}</h1><p>管理應用程式、網址與部署進度</p></div>
-    <div class="actions">${admin?button('pause',me.paused?'恢復部署':'暫停新部署','danger'):''}
+    ${info.portalOnly?'':`<div class="actions">${admin?button('pause',me.paused?'恢復部署':'暫停新部署','danger'):''}
     ${me.demo?'':`<a class="button" href="/api/github/connect">${me.connected?'重新授權':'連結'} GitHub</a>`}
-    ${button('new','＋ 新增專案','primary')}</div></div>
+    ${button('new','＋ 新增專案','primary')}</div>`}</div>
     <div class="stats"><div class="stat">我的配額<b>${used} <small>/ ${me.quota} 個</small></b><progress max="${me.quota||1}" value="${used}"></progress></div>
     <div class="stat">運作中<b>${projects.filter(p=>p.state==='healthy').length}</b><small>共 ${projects.length} 個專案</small></div>
     <div class="stat">需要處理<b>${projects.filter(p=>p.revoked||p.state==='failed').length}</b><small>部署或授權異常</small></div></div>
@@ -226,6 +232,18 @@ async function branches() {
 }
 async function signin(data) {
   const r=await api('login','POST',data)
+  if(r.next) {
+    const box=$('.box')
+    box.innerHTML=`<div class="eyebrow">WF Launch</div><h1>${r.next==='enroll'?'設定雙重驗證':'驗證身分'}</h1>
+    <form class="form" data-task="login"><input type="hidden" name="step" value="${esc(r.next)}">
+    ${r.next==='enroll'?`<p>首次登入需要在這個 Supabase 帳號新增驗證器，也會影響使用相同帳號的其他服務。請先準備好手機上的驗證器 App。</p>
+    ${submit('同意並建立驗證器')}`:`${r.secret?`<p>在手機驗證器新增帳號，選擇「輸入設定金鑰」，類型選「以時間為準」。請勿分享下方金鑰。</p>
+    <code class="mono">${esc(r.secret)}</code>`:''}
+    ${input('mfa','驗證器的六位數代碼','','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"')}
+    ${submit('驗證並登入')}`}
+    ${button('back-login','返回登入','ghost')}</form><small>請於五分鐘內完成。</small>`
+    return
+  }
   if(r.sent) {
     $('#codes').hidden=false
     $('#codes').innerHTML=input('code','信箱驗證碼','','required inputmode="numeric" autocomplete="one-time-code"')+
@@ -238,6 +256,7 @@ async function signin(data) {
 }
 async function click(action,value,el) {
   switch(action) {
+    case 'back-login': return login()
     case 'login': return signin({account:value})
     case 'logout':
       await api('logout','POST')

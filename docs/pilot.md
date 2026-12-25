@@ -78,4 +78,4 @@ npm start
 
 `portal.env` 設定 `ORIGIN`、`DATABASE_URL`、`VAULT_KEY`、`APP_DOMAIN` 及 `WF_PORTAL_ONLY=yes`。此模式不啟用租戶建置和 GitHub webhook。預設只開放入口與 `GET /api/health`，登入和所有管理 API 均被拒絕。健康檢查會讀平台設定表，並驗證 PostgreSQL 帳號與 schema。回傳 503 時先檢查網路、連線權限、資料表和執行帳號。
 
-在完成管理員 MFA、信箱白名單、Supabase Auth 與郵件模板驗證後，才可加入 `WF_LOGIN_ENABLED=yes` 啟用登入。全功能模式仍須完成上方隔離驗收與所有連線設定，再移除 `WF_PORTAL_ONLY`，另行啟動 worker。切換前先保存受管的設定和資料庫加密備份。
+確認管理員的已驗證信箱、既有 Supabase 帳號 UUID、Auth 端點和 TOTP 可用後，加入 `WF_LOGIN_ENABLED=yes` 啟用管理入口。限 `ADMIN_ID` 和 `EMAIL_ALLOWLIST` 同時符合的管理者使用既有密碼及驗證器登入。首次登入如未設定驗證器，需本人同意後手動將設定金鑰加入手機驗證器，並在五分鐘內完成六位數驗證。這會在該 Supabase 身分上新增驗證器，其他使用同一身分的服務可能需要驗證。不要把設定金鑰貼到聊天或載入第三方 QR 網站。僅驗證密碼不會建立管理會話。全功能模式仍須完成上方隔離驗收與所有連線設定，再移除 `WF_PORTAL_ONLY`，另行啟動 worker。切換前先保存受管的設定和資料庫加密備份。
