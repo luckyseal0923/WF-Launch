@@ -111,13 +111,16 @@ test('proxy protects admin endpoints and never returns tickets in JSON',async()=
 test('developer UI escapes text, renders scoped JS examples and admin account list',async()=>{
   globalThis.location={hash:'#data/'+table.id}
   const root={}
-  let panel
+  let panel,lastPath
   const ui=workspace({root,brand:'WF Launch',button:()=>'',esc:s=>String(s).replaceAll('<','&lt;'),
-    frame:html=>panel=html,api:async path=>path==='admin/data/users'?[developer]:path==='data/me'?
+    frame:html=>panel=html,api:async path=>(lastPath=path)==='admin/data/users'?[developer]:path==='data/me'?
     {email:developer.email,tables:[table],url:env.DATA_ORIGIN,key:env.DATA_PUBLIC_KEY}:{rows:[{note:'<script>'}]}})
   await ui.render(table.id,()=>true)
   assert.match(root.innerHTML,/&lt;script>/)
-  location.hash+='/connect'
+  location.hash='#data/'+table.id+'/rows/25'
+  await ui.render(table.id,()=>true)
+  assert.equal(lastPath,'data/tables/'+table.id+'/rows?offset=25')
+  location.hash='#data/'+table.id+'/connect'
   await ui.render(table.id,()=>true)
   assert.ok(root.innerHTML.includes(table.api_name))
   assert.ok(!root.innerHTML.includes(env.DATA_SERVER_KEY))

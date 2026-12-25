@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
+      - run: bash -n infra/install-wf-data.sh
+      - run: WF_DB_NETWORK=test docker compose config --quiet
       - run: find apps packages tests -type f \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check
       - run: npm test
       - run: node packages/database/setup.mjs | psql -h 127.0.0.1 -U wf_ci -d wf_ci -v ON_ERROR_STOP=1

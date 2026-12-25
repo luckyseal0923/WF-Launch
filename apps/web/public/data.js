@@ -64,13 +64,21 @@ export async function loadRows(email, password) {
       </section>`
   }
   async function render(id,current) {
-    const [,view,skip]=location.hash.split('/')
+    const [,,view,skip]=location.hash.split('/')
     const p=await api('data/me')
     if(!current()) return
     const t=p.tables.find(x=>x.id===id)||p.tables[0]
+    if(id && id!==t.id) return go('data')
     const start=/^\d{1,6}$/.test(skip)&&Number(skip)%25===0?Number(skip):0
     const connect=view==='connect'
-    const result=connect?{rows:[]}:await api('data/tables/'+t.id+'/rows?offset='+start)
+    let result
+    try {result=connect?{rows:[]}:await api('data/tables/'+t.id+'/rows?offset='+start)}
+    catch(error) {
+      if(current() && sessionStorage.getItem('wfd')) {
+        root.innerHTML=`<div class="shell stack"><h1>WF Data｜資料工作台</h1><p>${esc(error.message)}</p><div class="actions">${button('refresh','重新整理','primary')}${button('nav','回到範例清單','','data')}${button('data-logout','登出')}</div></div>`
+      }
+      throw error
+    }
     if(!current()) return
     profile=p
     table=t
