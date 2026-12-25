@@ -71,3 +71,11 @@ npm start
 - 診斷時只提供 request ID 和平台階段。不要貼出 token、連線字串、原始建置輸出或個資。
 
 參考 [Coolify 建立應用](https://coolify.io/docs/api/endpoints/applications/create-public-application)、[部署](https://coolify.io/docs/api/endpoints/deployments/deploy-by-tag-or-uuid)、[GitHub 安裝授權](https://docs.github.com/en/rest/apps/installations)、[Supabase MFA](https://supabase.com/docs/guides/auth/auth-mfa/totp)。
+
+## 僅部署管理入口
+
+選擇 Docker Compose 建置，檔案為 `/docker-compose.yaml`，將 HTTPS 網域指向 portal 的容器埠 3100。`WF_DB_NETWORK` 指定既存的私有 PostgreSQL Docker 網路。只將這個受信任的控制平台連到該網路，嚴禁將租戶應用或其建置環境加入。主機需預先備妥唯讀掛載目錄與 `portal.env`，由容器內 node 使用者讀取。此檔不隨 Git 或 Docker 建置傳送。
+
+`portal.env` 設定 `ORIGIN`、`DATABASE_URL`、`VAULT_KEY`、`APP_DOMAIN` 及 `WF_PORTAL_ONLY=yes`。此模式不啟用租戶建置和 GitHub webhook。預設只開放入口與 `GET /api/health`，登入和所有管理 API 均被拒絕。健康檢查會讀平台設定表，並驗證 PostgreSQL 帳號與 schema。回傳 503 時先檢查網路、連線權限、資料表和執行帳號。
+
+在完成管理員 MFA、信箱白名單、Supabase Auth 與郵件模板驗證後，才可加入 `WF_LOGIN_ENABLED=yes` 啟用登入。全功能模式仍須完成上方隔離驗收與所有連線設定，再移除 `WF_PORTAL_ONLY`，另行啟動 worker。切換前先保存受管的設定和資料庫加密備份。

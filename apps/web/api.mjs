@@ -14,6 +14,13 @@ export function portal(db,c,git=github(c)) {
   return async function handle(req,raw,res,rid) {
     const url=new URL(req.url,c.origin), path=url.pathname, verb=req.method, h=req.headers
     const get=verb==='GET', post=verb==='POST', put=verb==='PUT', patch=verb==='PATCH', del=verb==='DELETE'
+    if(get && path==='/api/info') return {demo:c.demo,domain:c.domain,closed:c.closed,portalOnly:c.portalOnly}
+    check(!c.closed,'目前暫未開放登入',403)
+    if(c.portalOnly) {
+      check(!path.startsWith('/api/github/') && !path.startsWith('/api/domains/') &&
+        (get || ['/api/login','/api/logout'].includes(path) || path.startsWith('/api/admin/users/')),
+        '尚未開放部署功能',403)
+    }
     const sid=hash((h.cookie||'').split(/;\s*/).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
     const setCookie=value=>res.setHeader('Set-Cookie',cookie+'='+value+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(value?28800:0)+(c.demo?'':'; Secure'))
     if(post && path==='/api/github/webhook') {
@@ -22,7 +29,6 @@ export function portal(db,c,git=github(c)) {
     }
     if(!get) check(h.origin===c.origin && h['content-type']==='application/json' && h['x-wf-request']==='1','請求來源無效',403)
     const b=parse(raw)
-    if(get && path==='/api/info') return {demo:c.demo,domain:c.domain}
     if(post && path==='/api/login') {
       let profile
       if(c.demo) {

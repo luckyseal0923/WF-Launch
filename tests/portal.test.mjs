@@ -182,3 +182,26 @@ test('AC01 contract: private mapping, no early deploy, SHA pin and secret-free H
   assert.equal(calls.at(-1).url,'https://course.apps.example.test/')
   assert.ok(!calls.at(-1).headers.Authorization)
 })
+
+test('locked portal checks PostgreSQL readiness, refuses login, and never accepts demo identities',async t=>{
+  const c=config({ORIGIN:'https://launch.example.test',WF_PORTAL_ONLY:'yes',VAULT_KEY:Buffer.alloc(32,2).toString('base64'),DATABASE_URL:'postgres://db/platform'})
+  assert.ok(c.closed && !c.demo && c.portalOnly)
+  assert.throws(()=>config({...c.env,WF_LOGIN_ENABLED:'yes'}),Problem)
+  const run=async usr=>{
+    const db={tx:fn=>fn({one:async s=>s.includes('current_user')?{usr,ns:'wf_launch'}:{val:'0'}})}
+    const app=server(db,c)
+    app.listen(0,'127.0.0.1')
+    await once(app,'listening')
+    t.after(()=>app.close())
+    c.origin='http://127.0.0.1:'+app.address().port
+    const endpoint=c.origin+'/api/'
+    assert.equal((await fetch(endpoint+'health')).status,usr==='wf_launch_app'?200:503)
+    assert.equal((await (await fetch(endpoint+'info')).json()).closed,true)
+    for(const path of ['login','github/webhook','projects']) {
+      const r=await fetch(endpoint+path,{method:'POST',headers:{origin:c.origin,'X-WF-Request':'1','Content-Type':'application/json'},body:'{"account":"admin"}'})
+      assert.equal(r.status,403)
+    }
+  }
+  await run('postgres')
+  await run('wf_launch_app')
+})

@@ -36,7 +36,14 @@ export function config(e=process.env, demo=false) {
   const list = k => (e[k] || '').toLowerCase().split(',').map(v=>v.trim()).filter(Boolean)
   const origin = demo ? 'http://127.0.0.1:' + (e.PORT || 3100) : e.ORIGIN
   const domain = demo ? 'apps.example.test' : e.APP_DOMAIN
-  if (!demo) {
+  const portalOnly=!demo && e.WF_PORTAL_ONLY==='yes'
+  const closed=portalOnly && e.WF_LOGIN_ENABLED!=='yes'
+  if (portalOnly) {
+    check(origin && new URL(origin).origin===origin && origin.startsWith('https://') &&
+      /^postgres(ql)?:\/\//.test(e.DATABASE_URL) && e.VAULT_KEY,'平台連線設定不完整')
+    if(!closed) check(e.ADMIN_ID && e.EMAIL_ALLOWLIST && e.SUPABASE_URL?.startsWith('https://') &&
+      e.SUPABASE_KEY,'尚未完成身分驗證設定')
+  } else if (!demo) {
     check(['ORIGIN','DATABASE_URL','VAULT_KEY','ADMIN_ID','SUPABASE_URL','SUPABASE_KEY',
       'APP_DOMAIN','GITHUB_CLIENT_ID','GITHUB_CLIENT_SECRET','GITHUB_APP_SLUG','WEBHOOK_SECRET',
       'GITHUB_OWNERS','EMAIL_ALLOWLIST','RESERVED_SLUGS'].every(k => !!e[k]),'缺少設定，請檢查 .env.example')
@@ -44,7 +51,7 @@ export function config(e=process.env, demo=false) {
       e.SUPABASE_URL.startsWith('https://') && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) &&
       e.WEBHOOK_SECRET.length >= 32 && e.RESTRICTED_INGRESS_VERIFIED === 'yes','請先完成受限網域與安全設定')
   }
-  return { demo, origin, domain, admin:e.ADMIN_ID, env:e, emails:list('EMAIL_ALLOWLIST'),
+  return { demo, portalOnly, closed, origin, domain, admin:e.ADMIN_ID, env:e, emails:list('EMAIL_ALLOWLIST'),
     vault:vault(demo ? randomBytes(32).toString('base64') : e.VAULT_KEY),
     owners:list('GITHUB_OWNERS'), webhook:demo ? token() : e.WEBHOOK_SECRET,
     reserved:new Set(['www','launch','admin','api','mail','coolify','auth','status','smtp','ftp','ns1','ns2',

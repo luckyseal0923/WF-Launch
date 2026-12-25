@@ -1,0 +1,32 @@
+services:
+  portal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "--env-file=/run/wf-launch/portal.env", "apps/web/server.mjs"]
+    restart: unless-stopped
+    expose:
+      - "3100"
+    volumes:
+      - /data/coolify/wf-launch/runtime:/run/wf-launch:ro
+    networks:
+      - default
+      - control_database
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 100
+    healthcheck:
+      test: ["CMD", "node", "--env-file=/run/wf-launch/portal.env", "-e", "const u=new URL(process.env.ORIGIN); require('node:http').get({hostname:'127.0.0.1',port:3100,path:'/api/health',headers:{host:u.host}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 20s
+      timeout: 6s
+      start_period: 25s
+      retries: 3
+networks:
+  control_database:
+    external: true
+    name: ${WF_DB_NETWORK:?Set the internal PostgreSQL network name}

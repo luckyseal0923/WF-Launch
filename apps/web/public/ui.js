@@ -52,11 +52,14 @@ function login() {
     <h1>From Code<br>to Cloud.</h1><p>連結 GitHub，讓每個想法都有自己的網址。</p></div>
     ${sky}<small>WF Launch　 / 　開發者服務平台</small></aside>
     <section><div class="box stack"><div class="eyebrow">Developer Portal</div>
-    <h1>${info.demo?'選擇試用身分':'登入萬芳啟航'}</h1>
+    <h1>${info.closed?'萬芳啟航':info.demo?'選擇試用身分':'登入萬芳啟航'}</h1>
     ${info.demo?`<p class="muted">這是本機模擬環境。關閉伺服器後會清除所有資料。</p><div class="form">${roles.map(([id,t,d],i)=>button('login',`<span>${t}<small>${d}</small></span><b>→</b>`,'choice '+(i?'':'primary'),id)).join('')}</div>`:
+    info.closed?`<p class="muted">開發者管理平台準備中，暫未開放登入。</p><div id="readiness">正在檢查平台連線…</div>`:
     `<form class="form" data-task="login">${input('email','電子信箱','','type="email" required autocomplete="email"')}
     <div class="form" id="codes" hidden></div>${submit('寄送一次性驗證碼')}</form><p class="muted">首次驗證後將送出開發者資格申請。</p>`}
     <small>僅供低風險測試，請勿使用真實病人資料。</small></div></section></div>`
+  if(info.closed) api('health').then(()=>{if($('#readiness')) $('#readiness').innerHTML='<span class="state healthy">平台連線正常</span>'})
+    .catch(()=>{if($('#readiness')) $('#readiness').textContent='連線暫時無法使用，請稍後再試。'})
 }
 function frame(body,page='projects') {
   const pages=[['projects','專案'],...(me.role==='admin'?[['users','開發者'],['audit','稽核紀錄']]:[])]
@@ -139,7 +142,7 @@ async function refresh() {
   const n=++generation
   const [page,id]=location.hash.slice(1).split('/')
   if(!info) info=await api('info')
-  if(!me && !sessionStorage.getItem('wf')) return login()
+  if(info.closed || (!me && !sessionStorage.getItem('wf'))) return login()
   me=await api('me')
   if(me.status!=='active') return frame(`<div class="panel empty">${status(me.status)}<h2>${me.status==='pending'?'申請已送出，等待管理員審核':'目前無法使用開發者服務'}</h2>${button('refresh','重新查詢')}</div>`)
   if(page==='users'||page==='audit') {

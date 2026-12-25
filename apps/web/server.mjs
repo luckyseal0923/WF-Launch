@@ -8,6 +8,20 @@ import {portal} from './api.mjs'
 
 export function server(db,c) {
   const handle=portal(db,c), limits=new Map()
+  let ready,validUntil=0
+  const health=()=>{
+    if(Date.now()>=validUntil) {
+      validUntil=Date.now()+3000
+      ready=db.tx(async q=>{
+        const row=await q.one("SELECT val FROM switches WHERE id='paused'")
+        if(!row) return false
+        if(!c.portalOnly) return true
+        const identity=await q.one("SELECT current_user AS usr,current_schema() AS ns")
+        return identity.usr==='wf_launch_app' && identity.ns==='wf_launch'
+      }).catch(()=>false)
+    }
+    return ready
+  }
   const assets=new Map([['/','index.html','text/html'],['/ui.js','ui.js','text/javascript'],['/style.css','style.css','text/css']]
     .map(([path,file,type])=>[path,{type,data:readFileSync(new URL('./public/'+file,import.meta.url))}]))
   return http.createServer({requestTimeout:20000},async(req,res)=>{
@@ -20,6 +34,11 @@ export function server(db,c) {
     res.setHeader('Content-Type','application/json; charset=utf-8')
     try {
       check(req.headers.host===new URL(c.origin).host,'不允許的主機',403)
+      if(req.method==='GET' && req.url==='/api/health') {
+        const ok=await health()
+        res.statusCode=ok?200:503
+        return res.end(JSON.stringify({ok}))
+      }
       if(req.url==='/favicon.ico') { res.statusCode=204;return res.end() }
       const asset=assets.get(req.url.split('?')[0])
       if(asset && req.method==='GET') {
@@ -45,7 +64,7 @@ export function server(db,c) {
       const known=e instanceof Problem
       res.statusCode=known?e.status:500
       if(!known) console.error('Internal error',rid,e.name,e.code||'')
-      if(req.method!=='GET') await db.tx(q=>q.audit('request',req.method,'api',String(res.statusCode),rid)).catch(()=>{})
+      if(!c.closed && req.method!=='GET' && res.statusCode!==429) await db.tx(q=>q.audit('request',req.method,'api',String(res.statusCode),rid)).catch(()=>{})
       res.end(JSON.stringify({error:known?e.message:'系統暫時無法處理',request:rid}))
     }
   })
