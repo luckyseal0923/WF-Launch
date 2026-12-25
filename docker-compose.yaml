@@ -26,6 +26,22 @@ services:
       timeout: 6s
       start_period: 25s
       retries: 3
+  wfdata:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "--env-file-if-exists=/run/wf-data/service.env", "apps/data/server.mjs"]
+    restart: unless-stopped
+    volumes:
+      - /data/coolify/wf-launch/data-runtime:/run/wf-data:ro
+    networks:
+      - default
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 80
 networks:
   control_database:
     external: true

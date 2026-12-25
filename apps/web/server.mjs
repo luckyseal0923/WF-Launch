@@ -22,7 +22,7 @@ export function server(db,c) {
     }
     return ready
   }
-  const assets=new Map([['/','index.html','text/html'],['/ui.js','ui.js','text/javascript'],['/style.css','style.css','text/css']]
+  const assets=new Map([['/','index.html','text/html'],['/data.js','data.js','text/javascript'],['/ui.js','ui.js','text/javascript'],['/style.css','style.css','text/css']]
     .map(([path,file,type])=>[path,{type,data:readFileSync(new URL('./public/'+file,import.meta.url))}]))
   return http.createServer({requestTimeout:20000},async(req,res)=>{
     const rid=randomUUID()
@@ -45,7 +45,7 @@ export function server(db,c) {
         res.setHeader('Content-Type',asset.type+'; charset=utf-8')
         return res.end(asset.data)
       }
-      const login=req.url.split('?')[0]==='/api/login', write=req.method!=='GET'
+      const login=['/api/login','/api/data/login'].includes(new URL(req.url,c.origin).pathname), write=req.method!=='GET'
       const group=req.socket.remoteAddress+':'+(login?'auth':write?'write':'get')
       const now=Date.now()
       if(limits.size>5000) for(const [k,v] of limits) if(v.until<now) limits.delete(k)

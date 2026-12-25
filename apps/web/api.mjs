@@ -1,3 +1,4 @@
+import {dataRequest} from './data.mjs'
 import { randomUUID } from 'node:crypto'
 import { check,fields,hash,token,label,repository,project,slug } from '../../packages/policy.mjs'
 import { github, auth, signed } from '../../packages/providers.mjs'
@@ -12,15 +13,16 @@ function parse(raw) {
 }
 export function portal(db,c,git=github(c)) {
   const cookie=c.demo?'wf_demo':'__Host-wf'
+  const hasData=!!(!c.demo && !c.closed && c.env.DATA_BRIDGE_KEY?.length>=48)
   const verifyAdmin=adminLogin(c)
   return async function handle(req,raw,res,rid) {
     const url=new URL(req.url,c.origin), path=url.pathname, verb=req.method, h=req.headers
     const get=verb==='GET', post=verb==='POST', put=verb==='PUT', patch=verb==='PATCH', del=verb==='DELETE'
-    if(get && path==='/api/info') return {demo:c.demo,domain:c.domain,closed:c.closed,portalOnly:c.portalOnly}
+    if(get && path==='/api/info') return {hasData,demo:c.demo,domain:c.domain,closed:c.closed,portalOnly:c.portalOnly}
     check(!c.closed,'目前暫未開放登入',403)
     if(c.portalOnly) {
       check(!path.startsWith('/api/github/') && !path.startsWith('/api/domains/') &&
-        (get || ['/api/login','/api/logout'].includes(path) || path.startsWith('/api/admin/users/')),
+        (get || (hasData && (path.startsWith('/api/data/')||path.startsWith('/api/admin/data/'))) || ['/api/login','/api/logout'].includes(path) || path.startsWith('/api/admin/users/')),
         '尚未開放部署功能',403)
     }
     const sid=hash((h.cookie||'').split(/;\s*/).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -31,6 +33,7 @@ export function portal(db,c,git=github(c)) {
     }
     if(!get) check(h.origin===c.origin && h['content-type']==='application/json' && h['x-wf-request']==='1','請求來源無效',403)
     const b=parse(raw)
+    if(hasData && path.startsWith('/api/data/')) return dataRequest(c,url,req,res,b)
     if(post && path==='/api/login') {
       let profile
       if(c.demo) {
@@ -77,6 +80,12 @@ export function portal(db,c,git=github(c)) {
       return u
     }
     const u=await db.tx(session), admin=u.role==='admin'
+    if(hasData && path.startsWith('/api/admin/data/')) {
+      check(admin,'僅限平台管理員',403)
+      const result=await dataRequest(c,url,req,res,b,true)
+      await db.tx(q=>q.audit(u.id,'WF Data '+(get?'list':post?'create':b.paused?'pause':'resume'),result.id||'users','ok',rid))
+      return result
+    }
     const tx=fn=>db.tx(async q=>{
       const now=await session(q)
       check(now.id===u.id && now.role===u.role && now.github===u.github,'請重新整理後再試',409)

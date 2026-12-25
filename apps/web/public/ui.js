@@ -1,3 +1,4 @@
+import {workspace} from './data.js'
 const $=s=>document.querySelector(s), root=$('#root'), modal=$('#modal')
 const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
 const date=t=>t?new Date(Number(t)).toLocaleString('zh-TW',{hour12:false}):'—'
@@ -21,7 +22,11 @@ async function api(path,method='GET',body={}) {
   const opts=method==='GET'?{}:{method,headers:{'Content-Type':'application/json','X-WF-Request':'1','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(body)}
   const r=await fetch('/api/'+path,opts)
   const result=await r.json()
-  if(r.status===401 && path!=='login') { me=null; modal.close(); login() }
+  if(r.status===401 && path.startsWith('data/') && path!=='data/login') {
+    sessionStorage.removeItem('wfd')
+    modal.close()
+    login(true)
+  } else if(r.status===401 && path!=='login' && path!=='data/login' && !path.startsWith('admin/data/')) { me=null; modal.close(); login() }
   if(!r.ok) throw new Error(result.error||'請稍後再試')
   return result
 }
@@ -45,15 +50,18 @@ function dialog(title,html,task,label='儲存') {
   modal.showModal()
 }
 modal.addEventListener('close',()=>modal.replaceChildren())
-function login() {
+const dataUI=workspace({$,root,modal,esc,input,select,button,submit,api,dialog,frame,go,notify,brand,refresh})
+function login(developer=false) {
+  const dataMode=info.hasData && developer
   clearTimeout(timer)
   const roles=[['developer','開發者','建立與管理測試專案'],['admin','管理員','審核申請、配額與稽核'],['pending','申請者','查看審核進度'],['other','第二位開發者','測試帳號之間的專案隔離']]
   root.innerHTML=`<div class="login"><aside class="hero">${brand}<div><small class="eyebrow">萬芳啟航</small>
     <h1>From Code<br>to Cloud.</h1><p>連結 GitHub，讓每個想法都有自己的網址。</p></div>
     ${sky}<small>WF Launch　 / 　開發者服務平台</small></aside>
     <section><div class="box stack"><div class="eyebrow">Developer Portal</div>
-    <h1>${info.closed?'萬芳啟航':info.demo?'選擇試用身分':'登入萬芳啟航'}</h1>
-    ${info.demo?`<p class="muted">這是本機模擬環境。關閉伺服器後會清除所有資料。</p><div class="form">${roles.map(([id,t,d],i)=>button('login',`<span>${t}<small>${d}</small></span><b>→</b>`,'choice '+(i?'':'primary'),id)).join('')}</div>`:
+    ${info.hasData?`<div class="actions">${button('nav',info.portalOnly?'管理員':'WF Launch',dataMode?'':'primary','projects')}${button('nav','WF Data 開發者',dataMode?'primary':'','data')}</div>`:''}
+    <h1>${dataMode?'WF Data｜資料工作台':info.closed?'萬芳啟航':info.demo?'選擇試用身分':'登入萬芳啟航'}</h1>
+    ${dataMode?dataUI.signIn():info.demo?`<p class="muted">這是本機模擬環境。關閉伺服器後會清除所有資料。</p><div class="form">${roles.map(([id,t,d],i)=>button('login',`<span>${t}<small>${d}</small></span><b>→</b>`,'choice '+(i?'':'primary'),id)).join('')}</div>`:
     info.closed?`<p class="muted">開發者管理平台準備中，暫未開放登入。</p><div id="readiness">正在檢查平台連線…</div>`:
     info.portalOnly?`<p class="muted">限已核准的管理員。請使用既有的 Supabase 測試環境帳號登入。</p>
     <form class="form" data-task="login"><input type="hidden" name="step" value="password">
@@ -67,7 +75,7 @@ function login() {
     .catch(()=>{if($('#readiness')) $('#readiness').textContent='連線暫時無法使用，請稍後再試。'})
 }
 function frame(body,page='projects') {
-  const pages=[['projects','專案'],...(me.role==='admin'?[['users','開發者'],['audit','稽核紀錄']]:[])]
+  const pages=[['projects','專案'],...(me.role==='admin'?[['users','開發者'],...(info.hasData?[['data-admin','WF Data']]:[]),['audit','稽核紀錄']]:[])]
   root.innerHTML=`<header><nav>${brand}<div class="tabs">${me.status==='active'?pages.map(([id,t])=>button('nav',t,page===id?'active':'',id)).join(''):''}</div>
     <div class="identity"><div class="avatar">${esc(me.email[0].toUpperCase())}</div><span>${esc(me.email)}</span>${button('logout','登出','ghost')}</div></nav></header>
     <div class="shell stack">${me.demo?'<div class="banner"><b>本機模擬</b>　使用範例 GitHub 儲存庫，部署與網址均為模擬。請勿填入真實密鑰。</div>':''}
@@ -148,9 +156,16 @@ async function refresh() {
   const n=++generation
   const [page,id]=location.hash.slice(1).split('/')
   if(!info) info=await api('info')
+  if(n!==generation) return
+  if(info.hasData && page==='data') {
+    if(!sessionStorage.getItem('wfd')) return login(true)
+    return dataUI.render(id,()=>n===generation)
+  }
   if(info.closed || (!me && !sessionStorage.getItem('wf'))) return login()
   me=await api('me')
   if(me.status!=='active') return frame(`<div class="panel empty">${status(me.status)}<h2>${me.status==='pending'?'申請已送出，等待管理員審核':'目前無法使用開發者服務'}</h2>${button('refresh','重新查詢')}</div>`)
+  if(n!==generation) return
+  if(info.hasData && page==='data-admin' && me.role==='admin') return dataUI.admin(()=>n===generation)
   if(page==='users'||page==='audit') {
     if(me.role!=='admin') return go('projects')
     const rows=await api('admin/'+page)
@@ -255,6 +270,7 @@ async function signin(data) {
   return go('projects')
 }
 async function click(action,value,el) {
+  if(action.startsWith('data-')) return dataUI.click(action,value,el)
   switch(action) {
     case 'back-login': return login()
     case 'login': return signin({account:value})
@@ -310,6 +326,7 @@ async function click(action,value,el) {
 }
 async function save(form) {
   const data=Object.fromEntries(new FormData(form)), task=form.dataset.task
+  if(task?.startsWith('data-')) return dataUI.save(task,data,form)
   if(task==='login') return signin(data)
   if(task==='create') {
     const {repo,key,value,scope,...rest}=data

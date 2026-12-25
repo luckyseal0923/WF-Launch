@@ -138,3 +138,17 @@ dialog .end{justify-content:flex-end;margin-top:8px}
  .between>button{flex:none}
  .banner{display:block}
 }
+
+/* WF Data */
+.wfd-grid{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start}
+.wfd-grid aside.panel{display:grid;gap:10px;min-width:0}
+.wfd-grid aside button{text-align:left;overflow-wrap:anywhere;white-space:normal}
+.wfd-grid h2,.wfd-clip{overflow-wrap:anywhere}
+.wfd-wrap{max-width:100%;overflow:auto}
+.wfd-wrap td{max-width:360px;overflow-wrap:anywhere;white-space:pre-wrap;min-width:90px}
+.wfd-wrap td:last-child{min-width:155px}
+.wfd-field{display:grid;grid-template-columns:minmax(0,1fr) 99px auto;align-items:end;gap:8px;border:0;padding:0;min-width:0}
+.wfd-code{padding:16px;border-radius:10px;background:#122849;color:#eaf6ff;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}
+.wfd-tool{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.wfd-grid .panel{min-width:0}
+@media(max-width:780px){.wfd-grid{grid-template-columns:minmax(0,1fr)}.wfd-grid aside.panel{display:flex;flex-wrap:wrap;align-items:center}.wfd-field{grid-template-columns:minmax(0,1fr) 90px}.wfd-field button{grid-column:2}}
