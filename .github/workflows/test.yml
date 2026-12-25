@@ -1,0 +1,37 @@
+name: WF Launch checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: wf_ci
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: wf_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wf_ci -d wf_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: find apps packages tests -type f \( -name '*.mjs' -o -name '*.js' \) -exec node --check {} \;
+      - run: npm test
+      - run: node packages/database/setup.mjs | psql -h 127.0.0.1 -U wf_ci -d wf_ci -v ON_ERROR_STOP=1
+        env:
+          PGPASSWORD: local_ci_only
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://wf_ci:local_ci_only@127.0.0.1:5432/wf_ci
+      - run: npm audit --omit=dev --audit-level=high
