@@ -42,4 +42,6 @@ jobs:
           psql -h 127.0.0.1 -U wf_ci -d learning_ci -v ON_ERROR_STOP=1 -f tests/learning-fixture.sql -f apps/data/install.sql -f tests/learning-isolation.sql
         env:
           PGPASSWORD: local_ci_only
+      - name: Exercise WF Data in Chrome against synthetic API responses
+        run: node tests/learning-browser.mjs
       - run: npm audit --omit=dev --audit-level=high
