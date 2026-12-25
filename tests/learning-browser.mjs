@@ -121,9 +121,13 @@ async function scenario() {
 }
 const root=new URL('../apps/web/public/',import.meta.url)
 const html=(await readFile(new URL('index.html',root),'utf8')).replace('<script type="module" src="/ui.js"></script>','')
-  .replace('</body>','<script src="/test-decoder.js"></script><script>('+scenario.toString()+')()</script></body>')
+  .replace('</body>','<script src="/test-decoder.js"></script><script src="/scenario.js"></script></body>')
 const server=http.createServer(async(req,res)=>{
   if(req.url==='/') {res.setHeader('Content-Type','text/html');return res.end(html)}
+  if(req.url==='/scenario.js') {
+    res.setHeader('Content-Type','text/javascript')
+    return res.end('('+scenario.toString()+')()')
+  }
   if(req.url==='/totp-qr.js'||req.url==='/test-decoder.js') {
     res.setHeader('Content-Type','text/javascript')
     return res.end(await readFile(new URL(import.meta.resolve(req.url==='/totp-qr.js'?'qrcode-generator':'jsqr'))))
