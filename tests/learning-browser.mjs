@@ -9,8 +9,15 @@ import assert from 'node:assert/strict'
 async function scenario() {
   const one=s=>document.querySelector(s)
   const must=(ok,msg)=>{if(!ok) throw Error(msg)}
+  const waitFor=async selector=>{
+    for(let i=0;i<100;i++){
+      if(one(selector)) return one(selector)
+      await new Promise(r=>setTimeout(r,10))
+    }
+    throw Error('Missing '+selector+' at '+location.hash+' on '+(one('form')?.dataset.task||'page')+' '+one('h1')?.textContent)
+  }
   const step=async action=>{
-    const el=one('[data-do="'+action+'"]')
+    const el=await waitFor('[data-do="'+action+'"]')
     must(el,'Missing '+action)
     el.click()
     await new Promise(r=>setTimeout(r,20))
@@ -50,9 +57,9 @@ async function scenario() {
     throw Error('Unexpected request '+path)
   }
   try {
-    location.hash='data'
+    history.replaceState(null,'','#data')
     await import('/ui.js')
-    await new Promise(r=>setTimeout(r,30))
+    await waitFor('[data-task="data-login"]')
     set('email','test@example.invalid')
     set('password','dummy-password')
     await submit()
@@ -83,6 +90,7 @@ async function scenario() {
     must(one('[data-task="data-login"]'),'sign out')
     await import('/totp-qr.js')
     await step('nav')
+    await waitFor('form[data-task="login"]')
     async function signIn() {
       set('email','admin@example.invalid')
       set('password','fake-admin-password')
@@ -91,7 +99,7 @@ async function scenario() {
     await signIn()
     must(!one('canvas') && one('[name=step]').value==='enroll','explicit consent')
     await submit()
-    const canvas=one('#totp-setup canvas')
+    const canvas=await waitFor('#totp-setup canvas:not([hidden])')
     must(canvas && !canvas.hidden && !one('#totp-setup details').open,'QR displayed, secret collapsed')
     const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
     const scan=window.jsQR(image.data,image.width,image.height)
